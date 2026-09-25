@@ -27,6 +27,23 @@ describe('[parseCss]: parse full CSS input into AST', () => {
     });
   });
 
+  it('should keep a slash inside a declaration value', () => {
+    const ast = parseCss(`
+      grid-column: 6 / span 7;
+    `);
+
+    expect(ast).toStrictEqual({
+      type: 'stylesheet',
+      body: [
+        {
+          type: 'declaration',
+          prop: 'grid-column',
+          value: '6 / span 7',
+        },
+      ],
+    });
+  });
+
   it('should parse multiple top-level declarations', () => {
     const ast = parseCss(`
       color: red;

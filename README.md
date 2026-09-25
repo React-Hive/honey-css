@@ -53,6 +53,7 @@ If you're building your own styling layer, compiler, or design-system engine, ho
   - At-rules (`@media`, `@layer`, `@keyframes`, `@import`, etc.)
   - Parameter groups (`url(...)`, `var(...)`, nested functions)
   - Quoted strings (`content: "hello"`)
+  - Slashes in values (`grid-column: 1 / span 4`, `font: 12px/1.5 serif`)
   - Block comments (`/* ... */`)
 - ✅ Distinguishes directive at-rules (`body: null`) from block at-rules
 - ✅ Resilient parsing with safe recovery (skips unknown or malformed tokens)

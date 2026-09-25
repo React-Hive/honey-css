@@ -290,6 +290,64 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     ]);
   });
 
+  it('should keep a slash that does not open a comment inside the text token', () => {
+    const tokens = tokenizeCss(`
+      grid-column: 1 / span 4;
+      aspect-ratio: 4/3;
+      font: 12px/1.5 serif;
+    `);
+
+    expect(tokens).toStrictEqual([
+      { type: 'text', value: 'grid-column' },
+      { type: 'colon' },
+      { type: 'text', value: '1 / span 4' },
+      { type: 'semicolon' },
+
+      { type: 'text', value: 'aspect-ratio' },
+      { type: 'colon' },
+      { type: 'text', value: '4/3' },
+      { type: 'semicolon' },
+
+      { type: 'text', value: 'font' },
+      { type: 'colon' },
+      { type: 'text', value: '12px/1.5 serif' },
+      { type: 'semicolon' },
+    ]);
+  });
+
+  it('should keep a slash that opens the text token after a params group', () => {
+    const tokens = tokenizeCss('grid-column: var(--start) / span 2;');
+
+    expect(tokens).toStrictEqual([
+      { type: 'text', value: 'grid-column' },
+      { type: 'colon' },
+      { type: 'text', value: 'var' },
+      { type: 'params', value: '(--start)' },
+      { type: 'text', value: '/ span 2' },
+      { type: 'semicolon' },
+    ]);
+  });
+
+  it('should end a text token where a comment starts straight after it', () => {
+    const tokens = tokenizeCss(`
+      color: red/* note */;
+      margin: 8px// note
+      ;
+    `);
+
+    expect(tokens).toStrictEqual([
+      { type: 'text', value: 'color' },
+      { type: 'colon' },
+      { type: 'text', value: 'red' },
+      { type: 'semicolon' },
+
+      { type: 'text', value: 'margin' },
+      { type: 'colon' },
+      { type: 'text', value: '8px' },
+      { type: 'semicolon' },
+    ]);
+  });
+
   it('should tokenize pseudo functions like :not() correctly', () => {
     const tokens = tokenizeCss(`button:not(:disabled){opacity:1;}`);
 

@@ -9,7 +9,9 @@ import type { HoneyCssToken } from './types';
  * - At-rules: `@`
  * - Params: `(`
  * - Strings: `'` `"`
- * - Comments: `/`
+ *
+ * A `/` is not among them: it ends a text read only where it opens a comment, which the
+ * tokenizer checks with the character after it (see `isCommentStart` in {@link tokenizeCss}).
  */
 const isBoundaryChar = (ch: string): boolean =>
   ch === '{' ||
@@ -19,8 +21,7 @@ const isBoundaryChar = (ch: string): boolean =>
   ch === '@' ||
   ch === '(' ||
   ch === '"' ||
-  ch === "'" ||
-  ch === '/';
+  ch === "'";
 
 /**
  * Tokenizes a CSS-like input string into a sequence of Honey CSS tokens.
@@ -51,6 +52,8 @@ const isBoundaryChar = (ch: string): boolean =>
  * - Skips both block (`/* *\/`) and single-line (`//`) comments
  * - Preserves balanced parentheses as a single `params` token
  * - Preserves quoted strings as `string` tokens (without quotes)
+ * - Keeps a `/` that does not open a comment inside the surrounding text
+ *   (`1 / span 4`, `16/9`, `12px/1.5`)
  * - Emits structural tokens (`braceOpen`, `braceClose`, `colon`, `semicolon`, `at`)
  * - Emits all other text as trimmed `text` tokens
  *
@@ -84,6 +87,17 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    */
   const peekNext = (): string | undefined =>
     index + 1 >= input.length ? undefined : input[index + 1];
+
+  /**
+   * Whether a comment opens at the cursor: `//` or `/*`.
+   *
+   * A slash on its own is value syntax rather than structure - `grid-column: 1 / span 4`,
+   * `aspect-ratio: 16/9`, `font: 12px/1.5 serif` - so a text read stops at a slash only where
+   * it starts one of these. Stopping at every slash would leave a lone one for the main loop,
+   * which is no comment to skip, and the fallback advance would drop it from the value.
+   */
+  const isCommentStart = (): boolean =>
+    peek() === '/' && (peekNext() === '/' || peekNext() === '*');
 
   /**
    * Advances the cursor past any whitespace characters.
@@ -270,7 +284,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    * - At-rule marker: `@`
    * - Parentheses start: `(`
    * - String delimiters: `'` `"`
-   * - Comment initiator: `/`
+   * - The start of a comment: `//` or `/*` (a lone `/`, as in `1 / span 4`, is read as text)
    *
    * The boundary character itself is NOT consumed here —
    * it is handled separately by the main tokenizer loop.
@@ -294,7 +308,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
         break;
       }
 
-      if (isBoundaryChar(ch)) {
+      if (isBoundaryChar(ch) || isCommentStart()) {
         break;
       }
 
