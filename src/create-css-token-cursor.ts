@@ -1,6 +1,6 @@
 import { assert } from '@react-hive/honey-utils';
 
-import type { HoneyCssToken, HoneyCssTokenType } from './types';
+import type { HoneyCssToken, HoneyCssTokenSeparation, HoneyCssTokenType } from './types';
 
 /**
  * A lightweight cursor abstraction over a token stream.
@@ -91,6 +91,9 @@ export interface HoneyTokenCursor {
    * - `string` → wrapped in quotes
    * - `params` → appended verbatim including parentheses
    *
+   * A single space is restored in front of a token the tokenizer marked with
+   * `hasLeadingWhitespace`, and only there. Tokens the source wrote adjacent stay glued.
+   *
    * Example:
    *
    * Tokens:
@@ -160,7 +163,10 @@ export const createCssTokenCursor = (tokens: HoneyCssToken[]): HoneyTokenCursor 
 
   const readUntil = (stopTypes: HoneyCssTokenType[]): string => {
     let result = '';
-    let prevType: HoneyCssTokenType | undefined;
+
+    /** Restores the single space the tokenizer dropped in front of a marked token. */
+    const separator = (token: HoneyCssTokenSeparation): string =>
+      token.hasLeadingWhitespace && result ? ' ' : '';
 
     while (!isEof()) {
       const token = peek();
@@ -170,21 +176,15 @@ export const createCssTokenCursor = (tokens: HoneyCssToken[]): HoneyTokenCursor 
       }
 
       if (token.type === 'text') {
-        // Only space-join consecutive text chunks
-        if (prevType === 'text' && result) {
-          result += ' ';
-        }
-
-        result += token.value;
+        result += `${separator(token)}${token.value}`;
         //
       } else if (token.type === 'string') {
-        result += `"${token.value}"`;
+        result += `${separator(token)}"${token.value}"`;
         //
       } else if (token.type === 'params') {
-        result += token.value;
+        result += `${separator(token)}${token.value}`;
       }
 
-      prevType = token.type;
       next();
     }
 

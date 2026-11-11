@@ -102,7 +102,7 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
   it('should trim extra spaces in readUntil result', () => {
     const cursor = createCssTokenCursor([
       { type: 'text', value: '  font-size' },
-      { type: 'text', value: '20px  ' },
+      { type: 'text', value: '20px  ', hasLeadingWhitespace: true },
       { type: 'semicolon' },
     ]);
 
@@ -159,7 +159,7 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
   it('should stop reading when cursor reaches EOF', () => {
     const cursor = createCssTokenCursor([
       { type: 'text', value: 'display' },
-      { type: 'text', value: 'none' },
+      { type: 'text', value: 'none', hasLeadingWhitespace: true },
     ]);
 
     const result = cursor.readUntil(['semicolon']);
@@ -263,10 +263,10 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
     expect(cursor.isEof()).toBe(true);
   });
 
-  it('should insert a space only between consecutive text tokens', () => {
+  it('should insert a space only in front of a marked token', () => {
     const cursor = createCssTokenCursor([
       { type: 'text', value: 'keyframes' },
-      { type: 'text', value: 'spin' },
+      { type: 'text', value: 'spin', hasLeadingWhitespace: true },
       { type: 'braceOpen' },
     ]);
 
@@ -288,5 +288,30 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
 
     expect(result).toBe('a[href="x"]');
     expect(cursor.peek()?.type).toBe('semicolon');
+  });
+
+  it('should restore a single space in front of marked tokens', () => {
+    const cursor = createCssTokenCursor([
+      { type: 'params', value: '(min-width: 400px)' },
+      { type: 'text', value: 'and', hasLeadingWhitespace: true },
+      { type: 'params', value: '(max-width: 800px)', hasLeadingWhitespace: true },
+      { type: 'string', value: 'x', hasLeadingWhitespace: true },
+      { type: 'braceOpen' },
+    ]);
+
+    const result = cursor.readUntil(['braceOpen']);
+
+    expect(result).toBe('(min-width: 400px) and (max-width: 800px) "x"');
+  });
+
+  it('should not restore a space for a marked token opening the result', () => {
+    const cursor = createCssTokenCursor([
+      { type: 'text', value: 'red', hasLeadingWhitespace: true },
+      { type: 'semicolon' },
+    ]);
+
+    const result = cursor.readUntil(['semicolon']);
+
+    expect(result).toBe('red');
   });
 });

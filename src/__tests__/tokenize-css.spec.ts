@@ -141,13 +141,13 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     ]);
   });
 
-  it('should tolerate spaces inside attribute selector brackets (tokenizer trims text tokens)', () => {
+  it('should mark the spaces it trims inside attribute selector brackets', () => {
     const tokens = tokenizeCss(`a[ href = "x" ]{color:red;}`);
 
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'a[ href =' },
-      { type: 'string', value: 'x' },
-      { type: 'text', value: ']' },
+      { type: 'string', value: 'x', hasLeadingWhitespace: true },
+      { type: 'text', value: ']', hasLeadingWhitespace: true },
 
       { type: 'braceOpen' },
 
@@ -323,7 +323,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
       { type: 'colon' },
       { type: 'text', value: 'var' },
       { type: 'params', value: '(--start)' },
-      { type: 'text', value: '/ span 2' },
+      { type: 'text', value: '/ span 2', hasLeadingWhitespace: true },
       { type: 'semicolon' },
     ]);
   });
@@ -438,9 +438,9 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'at' },
       { type: 'text', value: 'media' },
-      { type: 'params', value: '(min-width: 600px)' },
-      { type: 'text', value: 'and' },
-      { type: 'params', value: '(max-width: 900px)' },
+      { type: 'params', value: '(min-width: 600px)', hasLeadingWhitespace: true },
+      { type: 'text', value: 'and', hasLeadingWhitespace: true },
+      { type: 'params', value: '(max-width: 900px)', hasLeadingWhitespace: true },
       { type: 'braceOpen' },
       { type: 'braceClose' },
     ]);
@@ -599,9 +599,9 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'at' },
       { type: 'text', value: 'scope' },
-      { type: 'params', value: '(.card)' },
-      { type: 'text', value: 'to' },
-      { type: 'params', value: '(.title)' },
+      { type: 'params', value: '(.card)', hasLeadingWhitespace: true },
+      { type: 'text', value: 'to', hasLeadingWhitespace: true },
+      { type: 'params', value: '(.title)', hasLeadingWhitespace: true },
       { type: 'braceOpen' },
 
       { type: 'text', value: 'padding' },
@@ -623,7 +623,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'at' },
       { type: 'text', value: 'honey-media' },
-      { type: 'params', value: '(sm:down)' },
+      { type: 'params', value: '(sm:down)', hasLeadingWhitespace: true },
       { type: 'braceOpen' },
 
       { type: 'text', value: 'color' },
@@ -641,7 +641,43 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'at' },
       { type: 'text', value: 'honey-media' },
-      { type: 'params', value: '(sm:down)' },
+      { type: 'params', value: '(sm:down)', hasLeadingWhitespace: true },
+    ]);
+  });
+
+  it('should mark the whitespace a text run leaves in front of a boundary', () => {
+    const tokens = tokenizeCss('@media screen and (min-width: 600px){}');
+
+    expect(tokens).toStrictEqual([
+      { type: 'at' },
+      { type: 'text', value: 'media screen and' },
+      { type: 'params', value: '(min-width: 600px)', hasLeadingWhitespace: true },
+      { type: 'braceOpen' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should mark the whitespace in front of a colon in a selector', () => {
+    const tokens = tokenizeCss('.a :hover{}');
+
+    expect(tokens).toStrictEqual([
+      { type: 'text', value: '.a' },
+      { type: 'colon', hasLeadingWhitespace: true },
+      { type: 'text', value: 'hover' },
+      { type: 'braceOpen' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should treat a comment between two text runs as a separator', () => {
+    const tokens = tokenizeCss('margin:1px/* gap */2px;');
+
+    expect(tokens).toStrictEqual([
+      { type: 'text', value: 'margin' },
+      { type: 'colon' },
+      { type: 'text', value: '1px' },
+      { type: 'text', value: '2px', hasLeadingWhitespace: true },
+      { type: 'semicolon' },
     ]);
   });
 });

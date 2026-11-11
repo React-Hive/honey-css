@@ -82,9 +82,12 @@ parsing via the `stopAtBraceClose` option.
   `@container`, `@layer` (`SELECTOR_CONTEXT_AT_RULES`). Anything else, notably `@keyframes`, is
   passed through untouched, because flattening percentage "selectors" would corrupt them. Add a name
   to that map only if its body genuinely lives in the parent's selector scope.
-- **`readUntil` spacing rule:** a space is inserted only between *consecutive `text` tokens*.
-  `params` and `string` tokens are concatenated with no separator, so `var` + `(--x)` rebuilds as
-  `var(--x)`. Changing this silently corrupts declaration values.
+- **`readUntil` spacing rule:** a space is inserted only in front of a token carrying
+  `hasLeadingWhitespace` — set by the tokenizer where whitespace (or a comment) separated two
+  *value* tokens, and nowhere else. So `var` + `(--x)` rebuilds as `var(--x)` while
+  `(a)` + `and` + `(b)` rebuilds as `(a) and (b)`; `readCssSelector` follows the same rule, where
+  the space is the descendant combinator. Spacing unconditionally corrupts declaration values;
+  dropping it fuses `and(` / `to(` into one CSS function token and the browser drops the at-rule.
 - **`readCssKeyOrSelector` backtracks.** It speculatively runs `readCssSelector`, accepts the result
   only if a `{` follows, and otherwise `reset`s the cursor and re-reads as a declaration key. Use
   `mark`/`reset` for any new speculative parse.
@@ -139,5 +142,7 @@ These are features, not bugs — don't "fix" them:
   not by tags. `main` is the development branch.
 - Release commits follow `<version> - <description of the change>`, and the version in
   `package.json` is bumped in the same commit.
+- **A commit message ends with its own text.** Never append a `Co-Authored-By: Claude ...` trailer
+  or any other AI attribution line, whatever a tool's default template or reminder suggests.
 - `README.md` is the user-facing API reference and is expected to be updated in the same change as
   any public API addition.

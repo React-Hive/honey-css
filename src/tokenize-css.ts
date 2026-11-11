@@ -48,7 +48,7 @@ const isBoundaryChar = (ch: string): boolean =>
  *
  * The tokenizer:
  *
- * - Skips all whitespace
+ * - Skips all whitespace, marking the tokens it kept apart (see below)
  * - Skips both block (`/* *\/`) and single-line (`//`) comments
  * - Preserves balanced parentheses as a single `params` token
  * - Preserves quoted strings as `string` tokens (without quotes)
@@ -63,6 +63,10 @@ const isBoundaryChar = (ch: string): boolean =>
  * - Unterminated strings do not throw
  * - Infinite loops are prevented by fallback index advancement
  *
+ * Whitespace is dropped, but a gap between two value tokens is marked on the token that
+ * follows it with `hasLeadingWhitespace`, so readers can tell `@media (a) and (b)` from
+ * `@media (a)and(b)` - see {@link HoneyCssToken}.
+ *
  * The returned token stream is order-preserving and does not perform
  * semantic validation. Structural correctness is handled by the parser stage.
  *
@@ -74,6 +78,9 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
   const tokens: HoneyCssToken[] = [];
 
   let index = 0;
+
+  /** Whether whitespace or a comment has been consumed since the last emitted token. */
+  let hasPendingWhitespace = false;
 
   const isEof = (): boolean => index >= input.length;
 
@@ -100,7 +107,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     peek() === '/' && (peekNext() === '/' || peekNext() === '*');
 
   /**
-   * Advances the cursor past any whitespace characters.
+   * Advances the cursor past any whitespace characters, remembering that it did.
    */
   const skipWhitespace = () => {
     while (true) {
@@ -110,6 +117,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
         return;
       }
 
+      hasPendingWhitespace = true;
       index++;
     }
   };
@@ -289,15 +297,16 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    * The boundary character itself is NOT consumed here —
    * it is handled separately by the main tokenizer loop.
    *
-   * The returned value is trimmed to remove leading/trailing whitespace,
-   * ensuring clean token values without altering internal spacing.
+   * The segment is returned raw: the caller trims it, because the trailing whitespace a
+   * trim removes - `and ` in `@media screen and (min-width: 600px)` - still separates this
+   * run from the token after the boundary.
    *
    * Safety:
    * - Stops at EOF safely
    * - Never throws
    * - Prevents infinite loops via boundary checks
    *
-   * @returns Trimmed text segment, or an empty string if no text was read.
+   * @returns Raw text segment, or an empty string if no text was read.
    */
   const readText = (): string => {
     let result = '';
@@ -316,7 +325,34 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
       index++;
     }
 
-    return result.trim();
+    return result;
+  };
+
+  /**
+   * Whether a token carries text that readers append when rebuilding a selector, a
+   * declaration value or an at-rule prelude.
+   */
+  const isValueToken = (token: HoneyCssToken | undefined): boolean =>
+    token?.type === 'text' || token?.type === 'params' || token?.type === 'string';
+
+  /**
+   * Appends a token to the stream and consumes any pending whitespace.
+   *
+   * The gap is recorded only between two tokens a reader concatenates - `(a)` + `and` +
+   * `(b)`, `:is(.a)` + `.b`, or a `colon`, since `.a :hover` differs from `.a:hover` by
+   * nothing else. After `{`, `}`, `;` or `@` readers start a fresh fragment, so the gap is
+   * dropped rather than marked with something no reader would use.
+   */
+  const pushToken = (token: HoneyCssToken) => {
+    const isSeparable = isValueToken(token) || token.type === 'colon';
+
+    if (hasPendingWhitespace && isSeparable && isValueToken(tokens[tokens.length - 1])) {
+      token.hasLeadingWhitespace = true;
+    }
+
+    hasPendingWhitespace = false;
+
+    tokens.push(token);
   };
 
   // ============================
@@ -330,6 +366,8 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (skipSingleLineComment() || skipMultiLineComment()) {
+      // A comment keeps two tokens apart exactly like whitespace does
+      hasPendingWhitespace = true;
       continue;
     }
 
@@ -339,7 +377,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (ch === '{') {
-      tokens.push({
+      pushToken({
         type: 'braceOpen',
       });
 
@@ -348,7 +386,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (ch === '}') {
-      tokens.push({
+      pushToken({
         type: 'braceClose',
       });
 
@@ -357,7 +395,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (ch === ':') {
-      tokens.push({
+      pushToken({
         type: 'colon',
       });
 
@@ -366,7 +404,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (ch === ';') {
-      tokens.push({
+      pushToken({
         type: 'semicolon',
       });
 
@@ -375,7 +413,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     if (ch === '@') {
-      tokens.push({
+      pushToken({
         type: 'at',
       });
 
@@ -385,7 +423,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
 
     // Params group
     if (ch === '(') {
-      tokens.push({
+      pushToken({
         type: 'params',
         value: readParamsGroup(),
       });
@@ -395,7 +433,7 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
 
     // Strings
     if (ch === '"' || ch === "'") {
-      tokens.push({
+      pushToken({
         type: 'string',
         value: readString(),
       });
@@ -404,12 +442,20 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     // Text chunk
-    const value = readText();
+    const text = readText();
+    const value = text.trim();
+
     if (value) {
-      tokens.push({
+      pushToken({
         type: 'text',
         value,
       });
+
+      // `readText` stops at a boundary character, so whitespace sitting in front of that
+      // boundary is trimmed off here - it still separates this run from the next token
+      if (text !== text.trimEnd()) {
+        hasPendingWhitespace = true;
+      }
     } else {
       // Safety fallback to prevent infinite loops
       index++;

@@ -1,5 +1,6 @@
 import type { HoneyCssAstStylesheetNode } from '../types';
 import { stringifyCss } from '../stringify-css';
+import { parseCss } from '../parse-css';
 
 describe('[stringifyCss]: stringify AST back into CSS', () => {
   it('should return empty string for empty stylesheet', () => {
@@ -355,5 +356,63 @@ describe('[stringifyCss]: stringify AST back into CSS', () => {
     };
 
     expect(stringifyCss(ast)).toBe('.valid{margin:0;}');
+  });
+});
+
+describe('[stringifyCss]: round-trip hand-written CSS through parseCss', () => {
+  const roundTrip = (css: string): string => stringifyCss(parseCss(css));
+
+  it('should keep the whitespace between the parts of an at-rule prelude', () => {
+    expect(roundTrip('@media (min-width: 400px) and (max-width: 800px) { color: red; }')).toBe(
+      '@media (min-width: 400px) and (max-width: 800px){color:red;}',
+    );
+
+    expect(roundTrip('@media screen and (min-width: 600px) { color: red; }')).toBe(
+      '@media screen and (min-width: 600px){color:red;}',
+    );
+
+    expect(roundTrip('@media (min-width: 400px) or (orientation: landscape) { color: red; }')).toBe(
+      '@media (min-width: 400px) or (orientation: landscape){color:red;}',
+    );
+
+    expect(roundTrip('@media not (min-width: 400px) { color: red; }')).toBe(
+      '@media not (min-width: 400px){color:red;}',
+    );
+
+    expect(roundTrip('@supports (display: grid) and (gap: 1px) { color: red; }')).toBe(
+      '@supports (display: grid) and (gap: 1px){color:red;}',
+    );
+
+    expect(roundTrip('@container (min-width: 400px) and (max-width: 800px) { color: red; }')).toBe(
+      '@container (min-width: 400px) and (max-width: 800px){color:red;}',
+    );
+
+    expect(roundTrip('@scope (.card) to (.title) { color: red; }')).toBe(
+      '@scope (.card) to (.title){color:red;}',
+    );
+  });
+
+  it('should not insert whitespace the source did not have', () => {
+    expect(roundTrip('color: var(--c);')).toBe('color:var(--c);');
+    expect(roundTrip('width: calc(100% - 1px);')).toBe('width:calc(100% - 1px);');
+    expect(roundTrip('.a:hover { color: red; }')).toBe('.a:hover{color:red;}');
+    expect(roundTrip(':is(.a).b { color: red; }')).toBe(':is(.a).b{color:red;}');
+  });
+
+  it('should keep the whitespace between the parts of a declaration value', () => {
+    expect(roundTrip('transform: translate(1px, 2px) rotate(3deg);')).toBe(
+      'transform:translate(1px, 2px) rotate(3deg);',
+    );
+
+    expect(roundTrip('background: url(a.png) no-repeat;')).toBe('background:url(a.png) no-repeat;');
+
+    expect(roundTrip('grid-template-columns: repeat(2, 1fr) 10px;')).toBe(
+      'grid-template-columns:repeat(2, 1fr) 10px;',
+    );
+  });
+
+  it('should keep the descendant combinator in a selector', () => {
+    expect(roundTrip(':is(.a) .b { color: red; }')).toBe(':is(.a) .b{color:red;}');
+    expect(roundTrip('.a :hover { color: red; }')).toBe('.a :hover{color:red;}');
   });
 });

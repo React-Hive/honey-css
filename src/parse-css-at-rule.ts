@@ -19,17 +19,22 @@ import { parseCssBlock } from './parse-css-block';
  *
  * This allows support for:
  *
- * - Functional headers without whitespace:
- *   `@media(max-width: 600px)`
- *
  * - Space-delimited headers:
  *   `@layer utilities`
+ *
+ * - Functional headers the source wrote without whitespace:
+ *   `@media(max-width: 600px)`
  *
  * - Complex modern CSS at-rules:
  *   `@scope (.card) to (.title)`
  *
  * The returned `params` string preserves the original formatting
  * reconstructed from tokens (including parentheses groups).
+ *
+ * That includes the whitespace between the parts of a multi-part prelude, off the front of
+ * which this function only splits the name. Keeping it is not cosmetic: `and`, `or`, `not`
+ * and `to` glued onto a `(` lex as a single CSS function token, so `(a)and(b)` is a
+ * different - and invalid - query from the one that was written.
  *
  * Examples:
  *
@@ -43,8 +48,8 @@ import { parseCssBlock } from './parse-css-block';
  * parseAtRuleHeader("layer base, components")
  * // → { name: "layer", params: "base, components" }
  *
- * parseAtRuleHeader("scope(.card)to(.title)")
- * // → { name: "scope", params: "(.card)to(.title)" }
+ * parseAtRuleHeader("scope (.card) to (.title)")
+ * // → { name: "scope", params: "(.card) to (.title)" }
  * ```
  *
  * @param header - Raw at-rule header text (without `@`)

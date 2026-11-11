@@ -1,6 +1,26 @@
 import * as CSS from 'csstype';
 
 /**
+ * Whitespace marker shared by every token.
+ *
+ * The tokenizer drops whitespace, which loses information exactly where a reader joins two
+ * values back together: `@media (a) and (b)` tokenizes as `params` + `text` + `params`, and
+ * rebuilt without the gaps it reads `(a)and(b)` - `and(` is a single CSS function token, so
+ * the browser throws the query away. Same for `or`, `not`, `to`, and for the descendant
+ * combinator in `:is(.a) .b`.
+ */
+export interface HoneyCssTokenSeparation {
+  /**
+   * Whether whitespace (or a comment) separated this token from the value token before it.
+   *
+   * Readers restore exactly one space for it; unmarked tokens are concatenated, which keeps
+   * `var` + `(--color)` as `var(--color)`. Set only where the gap matters - see
+   * `tokenizeCss`.
+   */
+  hasLeadingWhitespace?: boolean;
+}
+
+/**
  * A single lexical token produced by the Honey CSS tokenizer.
  *
  * This discriminated union represents the minimal syntax units
@@ -22,7 +42,7 @@ import * as CSS from 'csstype';
  *
  * This discriminated union ensures:
  * - Tokens that require a value always have one
- * - Punctuation tokens never carry unnecessary data
+ * - Punctuation tokens carry no value of their own
  * - TypeScript can safely narrow tokens based on `type`
  *
  * Used throughout:
@@ -31,15 +51,17 @@ import * as CSS from 'csstype';
  * - At-rule parsing
  * - AST construction
  */
-export type HoneyCssToken =
-  | { type: 'braceOpen' }
-  | { type: 'braceClose' }
-  | { type: 'colon' }
-  | { type: 'semicolon' }
-  | { type: 'at' }
-  | { type: 'text'; value: string }
-  | { type: 'params'; value: string }
-  | { type: 'string'; value: string };
+export type HoneyCssToken = HoneyCssTokenSeparation &
+  (
+    | { type: 'braceOpen' }
+    | { type: 'braceClose' }
+    | { type: 'colon' }
+    | { type: 'semicolon' }
+    | { type: 'at' }
+    | { type: 'text'; value: string }
+    | { type: 'params'; value: string }
+    | { type: 'string'; value: string }
+  );
 
 /**
  * Union of all supported Honey CSS token type names.

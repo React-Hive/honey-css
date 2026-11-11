@@ -50,8 +50,8 @@ import { readCssSelector } from './read-css-selector';
  *
  * - Declaration keys are read using
  *   {@link HoneyTokenCursor.readUntil}, which:
- *   - Inserts spaces only between consecutive `text` tokens
- *   - Keeps `params` and `string` tokens adjacent without adding spaces
+ *   - Restores a single space where the source had whitespace between two tokens
+ *   - Keeps tokens the source wrote adjacent glued together (`var` + `(--x)`)
  *
  * ---------------------------------------------------------------------------
  * 🔁 Cursor Behavior

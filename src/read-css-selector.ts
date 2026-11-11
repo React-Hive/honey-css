@@ -1,3 +1,4 @@
+import type { HoneyCssTokenSeparation } from './types';
 import type { HoneyTokenCursor } from './create-css-token-cursor';
 
 /**
@@ -27,7 +28,8 @@ import type { HoneyTokenCursor } from './create-css-token-cursor';
  * Behavior:
  *
  * - Preserves pseudo selectors and pseudo-elements
- * - Preserves combinators (`>`, `+`, `~`)
+ * - Preserves combinators (`>`, `+`, `~`), including the descendant combinator that only
+ *   exists as whitespace (`:is(.a) .b`, `.a :hover`)
  * - Preserves attribute selectors
  * - Preserves pseudo functions such as `:not(...)`
  * - Does **not** consume the `{` token
@@ -44,6 +46,13 @@ export const readCssSelector = (cursor: HoneyTokenCursor): string => {
 
   const finish = () => parts.join('').trim();
 
+  /**
+   * Restores the dropped space, which in a selector is the descendant combinator:
+   * `:is(.a) .b` must not collapse into `:is(.a).b`, which matches something else.
+   */
+  const separator = (token: HoneyCssTokenSeparation): string =>
+    token.hasLeadingWhitespace && parts.length ? ' ' : '';
+
   while (!cursor.isEof()) {
     const token = cursor.peek();
     if (!token) {
@@ -56,16 +65,16 @@ export const readCssSelector = (cursor: HoneyTokenCursor): string => {
         return finish();
 
       case 'colon':
-        parts.push(':');
+        parts.push(`${separator(token)}:`);
         break;
 
       case 'text':
       case 'params':
-        parts.push(token.value);
+        parts.push(`${separator(token)}${token.value}`);
         break;
 
       case 'string':
-        parts.push(`"${token.value}"`);
+        parts.push(`${separator(token)}"${token.value}"`);
         break;
 
       default:

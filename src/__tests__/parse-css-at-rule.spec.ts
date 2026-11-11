@@ -292,7 +292,7 @@ describe('[parseCssAtRule]: parse CSS @-rule', () => {
       ),
     );
 
-    expect(node.params).toBe('(.card)to(.title)');
+    expect(node.params).toBe('(.card) to (.title)');
   });
 
   it('should parse @scope without params but with block', () => {
@@ -323,7 +323,7 @@ describe('[parseCssAtRule]: parse CSS @-rule', () => {
     expect(node).toStrictEqual({
       type: 'atRule',
       name: 'container',
-      params: 'sidebar(min-width: 600px)',
+      params: 'sidebar (min-width: 600px)',
       body: [{ type: 'declaration', prop: 'padding', value: '8px' }],
     });
   });
@@ -366,7 +366,7 @@ describe('[parseCssAtRule]: parse CSS @-rule', () => {
       ),
     );
 
-    expect(node.params).toBe('(width > 400px)and style(--responsive: true)');
+    expect(node.params).toBe('(width > 400px) and style(--responsive: true)');
   });
 
   it('should parse @container with condition list', () => {
@@ -381,7 +381,36 @@ describe('[parseCssAtRule]: parse CSS @-rule', () => {
     );
 
     expect(node.params).toBe(
-      'card(width > 400px), style(--responsive: true), scroll-state(stuck: top)',
+      'card (width > 400px), style(--responsive: true), scroll-state(stuck: top)',
     );
+  });
+
+  it('should keep the whitespace between the parts of a media query prelude', () => {
+    const node = parseCssAtRule(
+      createCssTokenCursor(
+        tokenizeCss(`
+          @media (min-width: 400px) and (max-width: 800px) {
+            color: red;
+          }
+        `),
+      ),
+    );
+
+    expect(node.params).toBe('(min-width: 400px) and (max-width: 800px)');
+  });
+
+  it('should keep a functional header the source wrote without whitespace', () => {
+    const node = parseCssAtRule(
+      createCssTokenCursor(
+        tokenizeCss(`
+          @media(max-width: 600px) {
+            color: red;
+          }
+        `),
+      ),
+    );
+
+    expect(node.name).toBe('media');
+    expect(node.params).toBe('(max-width: 600px)');
   });
 });

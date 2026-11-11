@@ -100,11 +100,11 @@ describe('[readCssSelector]: read raw selector until "{"', () => {
     expect(result).toBe('a[href="test"]');
   });
 
-  it('should reconstruct attribute selector even when tokenizer trims spaces', () => {
+  it('should reconstruct attribute selector with the spaces the tokenizer trimmed', () => {
     const tokens = tokenizeCss(`a[ href = "x" ]{}`);
     const cursor = createCssTokenCursor(tokens);
 
-    expect(readCssSelector(cursor)).toBe(`a[ href ="x"]`);
+    expect(readCssSelector(cursor)).toBe(`a[ href = "x" ]`);
     expect(cursor.peek()?.type).toBe('braceOpen');
   });
 
@@ -161,5 +161,19 @@ describe('[readCssSelector]: read raw selector until "{"', () => {
 
     expect(result).toBe('');
     expect(cursor.peek()?.type).toBe('braceClose');
+  });
+
+  it('should keep the descendant combinator after a pseudo function', () => {
+    const tokens = tokenizeCss(':is(.a) .b {}');
+    const cursor = createCssTokenCursor(tokens);
+
+    expect(readCssSelector(cursor)).toBe(':is(.a) .b');
+  });
+
+  it('should keep the descendant combinator in front of a pseudo class', () => {
+    const tokens = tokenizeCss('.a :hover {}');
+    const cursor = createCssTokenCursor(tokens);
+
+    expect(readCssSelector(cursor)).toBe('.a :hover');
   });
 });

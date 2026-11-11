@@ -55,6 +55,9 @@ If you're building your own styling layer, compiler, or design-system engine, ho
   - Quoted strings (`content: "hello"`)
   - Slashes in values (`grid-column: 1 / span 4`, `font: 12px/1.5 serif`)
   - Block comments (`/* ... */`)
+- ✅ Keeps the whitespace that carries meaning — multi-part at-rule preludes
+  (`@media (a) and (b)`) and descendant combinators (`:is(.a) .b`) survive a parse → stringify
+  round trip
 - ✅ Distinguishes directive at-rules (`body: null`) from block at-rules
 - ✅ Resilient parsing with safe recovery (skips unknown or malformed tokens)
 - ✅ Deterministic output — no hidden transformations during parsing
@@ -107,6 +110,11 @@ console.log(tokens);
   { "type": "braceClose" }
 ]
 ```
+
+Whitespace is not a token. Where losing it would fuse two values together — `and(` instead of
+`and (` — the token that follows carries `"hasLeadingWhitespace": true` instead, and readers such as
+`cursor.readUntil(...)` and `readCssSelector(...)` turn that back into a single space. Tokens the
+source wrote adjacent stay glued, so `var` + `(--x)` still rebuilds as `var(--x)`.
 
 ## 🧠 parseCss
 
@@ -244,7 +252,8 @@ The `createCssTokenCursor(tokens)` returns an object with:
 - `isEof()` - Returns true when the token stream is finished
 - `expect(type)` - Assert the next token type (throws if mismatch)
 - `mark()/reset(mark)` - Create checkpoints for speculative parsing
-- `readUntil([...])` - Read combined `text`/`string`/`params` until a stop token
+- `readUntil([...])` - Read combined `text`/`string`/`params` until a stop token, restoring a
+  single space in front of every token marked with `hasLeadingWhitespace`
 - `skipUntil([...])` - Skip tokens until a stop token is found
 
 **Example: Reading a Declaration Manually**
