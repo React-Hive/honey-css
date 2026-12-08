@@ -194,4 +194,78 @@ describe('[flattenCssRules]: flatten nested selectors and preserve at-rules', ()
 
     expect(flattenCssRules(input)).toStrictEqual(expected);
   });
+
+  it('should flatten "@starting-style" as a selector-context at-rule', () => {
+    const input = sheet([
+      rule('.a', [decl('opacity', '1'), at('starting-style', undefined, [decl('opacity', '0')])]),
+    ]);
+
+    const expected = sheet([
+      rule('.a', [decl('opacity', '1')]),
+      at('starting-style', undefined, [rule('.a', [decl('opacity', '0')])]),
+    ]);
+
+    expect(flattenCssRules(input)).toStrictEqual(expected);
+  });
+
+  it('should match selector-context at-rule names case-insensitively', () => {
+    const input = sheet([rule('.a', [at('MEDIA', '(x)', [decl('color', 'red')])])]);
+
+    const expected = sheet([at('MEDIA', '(x)', [rule('.a', [decl('color', 'red')])])]);
+
+    expect(flattenCssRules(input)).toStrictEqual(expected);
+  });
+
+  it('should not treat inherited object keys as selector-context at-rules', () => {
+    const input = sheet([rule('.a', [at('constructor', undefined, [decl('color', 'red')])])]);
+
+    const expected = sheet([at('constructor', undefined, [decl('color', 'red')])]);
+
+    expect(flattenCssRules(input)).toStrictEqual(expected);
+  });
+
+  it('should wrap root declarations in the scope selector', () => {
+    const input = sheet([
+      decl('color', 'red'),
+      rule('&:hover', [decl('color', 'blue')]),
+      rule('.icon', [decl('opacity', '0.5')]),
+      decl('padding', '8px'),
+    ]);
+
+    const expected = sheet([
+      rule('.c1', [decl('color', 'red')]),
+      rule('.c1:hover', [decl('color', 'blue')]),
+      rule('.c1 .icon', [decl('opacity', '0.5')]),
+      rule('.c1', [decl('padding', '8px')]),
+    ]);
+
+    expect(flattenCssRules(input, { scope: '.c1' })).toStrictEqual(expected);
+  });
+
+  it('should wrap declarations of a root selector-context at-rule in the scope selector', () => {
+    const input = sheet([at('media', '(x)', [decl('color', 'red')])]);
+
+    const expected = sheet([at('media', '(x)', [rule('.c1', [decl('color', 'red')])])]);
+
+    expect(flattenCssRules(input, { scope: '.c1' })).toStrictEqual(expected);
+  });
+
+  it('should ignore a blank scope', () => {
+    const input = sheet([decl('color', 'red'), rule('.a', [decl('color', 'blue')])]);
+
+    const expected = sheet([rule('.a', [decl('color', 'blue')])]);
+
+    expect(flattenCssRules(input, { scope: '  ' })).toStrictEqual(expected);
+  });
+
+  it('should not mutate the input AST', () => {
+    const input = sheet([
+      rule('.a', [decl('color', 'red'), rule('&:hover', [decl('color', 'blue')])]),
+    ]);
+    const snapshot = JSON.parse(JSON.stringify(input));
+
+    flattenCssRules(input, { scope: '.c1' });
+
+    expect(input).toStrictEqual(snapshot);
+  });
 });

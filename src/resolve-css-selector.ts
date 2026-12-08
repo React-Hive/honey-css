@@ -119,6 +119,72 @@ const forEachTopLevelSelector = (input: string, callback: (part: string) => void
 };
 
 /**
+ * Replaces every parent reference (`&`) in a single selector with `parent`.
+ *
+ * Only an `&` written as selector syntax counts. One inside a quoted string
+ * (`[data-x="&"]`) is attribute data, and an escaped one (`.a\&b`) is part of an
+ * identifier; both are copied unchanged.
+ *
+ * ```ts
+ * replaceParentRefs('&:hover', '.btn')         // → ".btn:hover"
+ * replaceParentRefs('&[data-x="&"]', '.btn')   // → '.btn[data-x="&"]'
+ * replaceParentRefs('[data-x="&"]', '.btn')    // → null
+ * ```
+ *
+ * @param selector - A single selector (no top-level commas).
+ * @param parent - The selector to substitute for each `&`.
+ *
+ * @returns The selector with its parent references replaced, or `null` if it has none - in
+ * which case the caller nests it as a descendant instead.
+ */
+const replaceParentRefs = (selector: string, parent: string): string | null => {
+  let result = '';
+  let start = 0;
+  let hasParentRef = false;
+
+  let currentQuote: number | null = null;
+  let isEscapeSeq = false;
+
+  for (let i = 0; i < selector.length; i++) {
+    const code = selector.charCodeAt(i);
+
+    if (isEscapeSeq) {
+      isEscapeSeq = false;
+      continue;
+    }
+
+    if (code === 92) {
+      // "\"
+      isEscapeSeq = true;
+      continue;
+    }
+
+    // Inside quoted string
+    if (currentQuote !== null) {
+      if (code === currentQuote) {
+        currentQuote = null;
+      }
+      continue;
+    }
+
+    // Enter quoted string
+    if (code === 34 || code === 39) {
+      currentQuote = code;
+      continue;
+    }
+
+    if (code === 38) {
+      // "&"
+      result += selector.slice(start, i) + parent;
+      start = i + 1;
+      hasParentRef = true;
+    }
+  }
+
+  return hasParentRef ? result + selector.slice(start) : null;
+};
+
+/**
  * Resolves a nested CSS selector against a parent selector.
  *
  * Performs full cartesian expansion of comma-separated selector lists
@@ -129,7 +195,8 @@ const forEachTopLevelSelector = (input: string, callback: (part: string) => void
  * ### Resolution Rules
  *
  * - If the child selector contains `&`,
- *   every `&` is replaced with the parent selector.
+ *   every `&` is replaced with the parent selector. An `&` inside a quoted string
+ *   (`[data-x="&"]`) or escaped with a backslash is not a parent reference and is kept.
  *
  * - Otherwise, a descendant relationship is created:
  *
@@ -186,25 +253,16 @@ export const resolveCssSelector = (selector: string, parent: string): string => 
   // Fast path: no comma expansion needed
   const parentHasComma = parentSelector.indexOf(',') !== -1;
   const childHasComma = childSelector.indexOf(',') !== -1;
-  const childHasAmp = childSelector.indexOf('&') !== -1;
 
   if (!parentHasComma && !childHasComma) {
-    if (childHasAmp) {
-      return childSelector.replaceAll('&', parentSelector);
-    }
-
-    return `${parentSelector} ${childSelector}`;
+    return replaceParentRefs(childSelector, parentSelector) ?? `${parentSelector} ${childSelector}`;
   }
 
   const result: string[] = [];
 
   forEachTopLevelSelector(parentSelector, parentPart => {
     forEachTopLevelSelector(childSelector, childPart => {
-      if (childPart.includes('&')) {
-        result.push(childPart.replaceAll('&', parentPart));
-      } else {
-        result.push(`${parentPart} ${childPart}`);
-      }
+      result.push(replaceParentRefs(childPart, parentPart) ?? `${parentPart} ${childPart}`);
     });
   });
 

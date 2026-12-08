@@ -14,7 +14,8 @@ import { parseCssBlock } from './parse-css-block';
  * - Trims leading and trailing whitespace
  * - Extracts the at-rule name up to:
  *   - the first ASCII whitespace character, OR
- *   - the first opening parenthesis `(` (start of functional params)
+ *   - the first opening parenthesis `(` (start of functional params), OR
+ *   - the first colon `:` (start of a pseudo-class prelude, as in `@page:first`)
  * - Treats the remaining substring (if any) as raw parameters
  *
  * This allows support for:
@@ -50,6 +51,9 @@ import { parseCssBlock } from './parse-css-block';
  *
  * parseAtRuleHeader("scope (.card) to (.title)")
  * // → { name: "scope", params: "(.card) to (.title)" }
+ *
+ * parseAtRuleHeader("page:first")
+ * // → { name: "page", params: ":first" }
  * ```
  *
  * @param header - Raw at-rule header text (without `@`)
@@ -68,11 +72,19 @@ const parseAtRuleHeader = (header: string) => {
   let i = 0;
   const length = normalized.length;
 
-  // Stop at whitespace OR "(" (start of params)
+  // Stop at whitespace, "(" (start of params) or ":" (start of a pseudo-class prelude)
   while (i < length) {
     const ch = normalized[i];
 
-    if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '\f' || ch === '(') {
+    if (
+      ch === ' ' ||
+      ch === '\t' ||
+      ch === '\n' ||
+      ch === '\r' ||
+      ch === '\f' ||
+      ch === '(' ||
+      ch === ':'
+    ) {
       break;
     }
 
@@ -81,7 +93,7 @@ const parseAtRuleHeader = (header: string) => {
 
   const name = normalized.slice(0, i);
 
-  // Skip whitespace only (NOT "(")
+  // Skip whitespace only (NOT "(" or ":")
   while (i < length) {
     const ch = normalized[i];
     if (ch !== ' ' && ch !== '\t' && ch !== '\n' && ch !== '\r' && ch !== '\f') {
@@ -131,9 +143,9 @@ const parseAtRuleHeader = (header: string) => {
  * Parsing behavior:
  *
  * - Consumes the `at` token
- * - Reads the full header up to `{` or `;`
+ * - Reads the full header up to `{` or `;`, parentheses groups, strings and colons included
+ *   (`@page :first`)
  * - Extracts the at-rule name and parameters
- * - Merges any trailing `params` tokens (e.g. parentheses groups)
  * - Parses a block body if `{` is encountered
  * - Treats `;`-terminated rules as directives (`body: null`)
  *
@@ -161,18 +173,12 @@ export const parseCssAtRule = (cursor: HoneyTokenCursor): HoneyCssAstAtRuleNode 
   // Read header text up to semicolon or block start
   const headerSource = cursor.readUntil(['semicolon', 'braceOpen']);
 
-  const { name, params: initialParams } = parseAtRuleHeader(headerSource);
-  let params = initialParams;
-
-  // Merge explicit params token if present (e.g. @media (...))
-  if (cursor.peek()?.type === 'params') {
-    const paramToken = cursor.expect('params').value;
-
-    params = params ? `${params}${paramToken}` : paramToken;
-  }
+  const { name, params } = parseAtRuleHeader(headerSource);
 
   // Block-style at-rule
   if (cursor.peek()?.type === 'braceOpen') {
+    cursor.expect('braceOpen');
+
     return {
       type: 'atRule',
       name,

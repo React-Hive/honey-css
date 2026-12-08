@@ -126,4 +126,36 @@ describe('[parseCssDeclaration]: parse CSS declaration', () => {
 
     expect(() => parseCssDeclaration(cursor, 'color')).toThrow();
   });
+
+  it('should keep a colon inside the value', () => {
+    const cursor = createCssTokenCursor(tokenizeCss(`--x: a:b;`));
+
+    cursor.expect('text');
+
+    expect(parseCssDeclaration(cursor, '--x')).toStrictEqual({
+      type: 'declaration',
+      prop: '--x',
+      value: 'a:b',
+    });
+  });
+
+  it('should keep a legacy progid filter value intact', () => {
+    const cursor = createCssTokenCursor(
+      tokenizeCss(`filter: progid:DXImageTransform.Microsoft.gradient(enabled=false);`),
+    );
+
+    cursor.expect('text');
+
+    expect(parseCssDeclaration(cursor, 'filter').value).toBe(
+      'progid:DXImageTransform.Microsoft.gradient(enabled=false)',
+    );
+  });
+
+  it('should keep the quote style of a string value', () => {
+    const cursor = createCssTokenCursor(tokenizeCss(`content: 'say "hi"';`));
+
+    cursor.expect('text');
+
+    expect(parseCssDeclaration(cursor, 'content').value).toBe(`'say "hi"'`);
+  });
 });

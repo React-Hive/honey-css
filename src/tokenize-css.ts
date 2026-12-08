@@ -1,4 +1,4 @@
-import type { HoneyCssToken } from './types';
+import type { HoneyCssStringQuote, HoneyCssToken } from './types';
 
 /**
  * Determines whether a character should terminate a plain text read.
@@ -22,6 +22,16 @@ const isBoundaryChar = (ch: string): boolean =>
   ch === '(' ||
   ch === '"' ||
   ch === "'";
+
+/**
+ * Whether a character opens (and closes) a CSS string.
+ */
+const isQuote = (ch: string | undefined): ch is HoneyCssStringQuote => ch === '"' || ch === "'";
+
+/**
+ * Whether a character is a newline, which CSS does not allow unescaped inside a string.
+ */
+const isNewline = (ch: string | undefined): boolean => ch === '\n' || ch === '\r' || ch === '\f';
 
 /**
  * Tokenizes a CSS-like input string into a sequence of Honey CSS tokens.
@@ -50,8 +60,12 @@ const isBoundaryChar = (ch: string): boolean =>
  *
  * - Skips all whitespace, marking the tokens it kept apart (see below)
  * - Skips both block (`/* *\/`) and single-line (`//`) comments
- * - Preserves balanced parentheses as a single `params` token
- * - Preserves quoted strings as `string` tokens (without quotes)
+ * - Preserves balanced parentheses as a single `params` token; a parenthesis inside a quoted
+ *   string (`url("a(b.png")`, `:not([title=")"])`) does not count toward the balance
+ * - Preserves quoted strings as `string` tokens (without quotes), recording which quote
+ *   delimited each one
+ * - Keeps an escaped character (`\@`, `\:`, `\{`) inside the surrounding text, so escaped
+ *   class names such as `.md\:flex` or `.\@lg\:flex` stay one selector fragment
  * - Keeps a `/` that does not open a comment inside the surrounding text
  *   (`1 / span 4`, `16/9`, `12px/1.5`)
  * - Emits structural tokens (`braceOpen`, `braceClose`, `colon`, `semicolon`, `at`)
@@ -192,6 +206,11 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    * - Single quotes: `'text'`
    * - Escaped characters: `"a\\\"b"`
    *
+   * An unterminated string ends at the first unescaped newline, which is left unconsumed -
+   * the same place a browser ends it. Reading on to the next quote instead would swallow
+   * every line up to it, rules included. A backslash-newline pair is a line continuation and
+   * stays part of the string.
+   *
    * @returns The unwrapped string contents.
    */
   const readString = (): string => {
@@ -229,8 +248,55 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
         break;
       }
 
+      // Unterminated string: end it before the newline
+      if (isNewline(ch)) {
+        break;
+      }
+
       result += ch;
       index++;
+    }
+
+    return result;
+  };
+
+  /**
+   * Reads a quoted string inside a params group verbatim, quotes and escapes included.
+   *
+   * The cursor must sit on the opening quote. Reading stops after the matching closing quote,
+   * or - when the string is unterminated - before the first unescaped newline or at EOF,
+   * exactly like {@link readString}.
+   *
+   * @returns The raw string literal as written in the source.
+   */
+  const readRawString = (): string => {
+    const quote = peek();
+    let result = quote ?? '';
+
+    index++; // skip opening quote
+
+    while (!isEof()) {
+      const ch = input[index];
+
+      if (isNewline(ch)) {
+        break;
+      }
+
+      result += ch;
+      index++;
+
+      if (ch === '\\') {
+        if (!isEof()) {
+          result += input[index];
+          index++;
+        }
+
+        continue;
+      }
+
+      if (ch === quote) {
+        break;
+      }
     }
 
     return result;
@@ -242,8 +308,12 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    * Examples:
    * - `(sm:down)`
    * - `(min-width: calc(100% - 1px))`
+   * - `("a(b.png")`
    *
-   * Nested parentheses are supported.
+   * Nested parentheses are supported. Quoted strings and escaped characters are copied
+   * verbatim and never count toward the balance: a `)` inside `url("a)b.png")` or `:not([title=")"])` would
+   * otherwise close the group early, and an unmatched `(` inside a string would leave it open
+   * and swallow the rest of the stylesheet.
    *
    * @returns The full params string including parentheses.
    */
@@ -255,6 +325,24 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
       const ch = peek();
       if (!ch) {
         break;
+      }
+
+      if (isQuote(ch)) {
+        result += readRawString();
+        continue;
+      }
+
+      // An escaped parenthesis (`:not(.a\))`) is part of an identifier, not the balance
+      if (ch === '\\') {
+        result += ch;
+        index++;
+
+        if (!isEof()) {
+          result += input[index];
+          index++;
+        }
+
+        continue;
       }
 
       if (ch === '(') {
@@ -294,6 +382,10 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
    * - String delimiters: `'` `"`
    * - The start of a comment: `//` or `/*` (a lone `/`, as in `1 / span 4`, is read as text)
    *
+   * A backslash escapes the character after it, which is then read as text whatever it is:
+   * `.md\:flex` and `.\@lg\:flex` are single class names, and stopping at their escaped
+   * `:` or `@` would read the `@` as an at-rule and drop part of the selector.
+   *
    * The boundary character itself is NOT consumed here —
    * it is handled separately by the main tokenizer loop.
    *
@@ -315,6 +407,18 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
       const ch = peek();
       if (!ch) {
         break;
+      }
+
+      if (ch === '\\') {
+        result += ch;
+        index++;
+
+        if (!isEof()) {
+          result += input[index];
+          index++;
+        }
+
+        continue;
       }
 
       if (isBoundaryChar(ch) || isCommentStart()) {
@@ -432,10 +536,11 @@ export const tokenizeCss = (input: string): HoneyCssToken[] => {
     }
 
     // Strings
-    if (ch === '"' || ch === "'") {
+    if (isQuote(ch)) {
       pushToken({
         type: 'string',
         value: readString(),
+        quote: ch,
       });
 
       continue;

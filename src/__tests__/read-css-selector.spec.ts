@@ -176,4 +176,17 @@ describe('[readCssSelector]: read raw selector until "{"', () => {
 
     expect(readCssSelector(cursor)).toBe('.a :hover');
   });
+
+  it('should keep the quote style of attribute values', () => {
+    const cursor = createCssTokenCursor(tokenizeCss(`a[title='say "hi"'] {}`));
+
+    expect(readCssSelector(cursor)).toBe(`a[title='say "hi"']`);
+  });
+
+  it('should keep escaped characters in class names', () => {
+    const cursor = createCssTokenCursor(tokenizeCss(`.\\@lg\\:flex {}`));
+
+    expect(readCssSelector(cursor)).toBe('.\\@lg\\:flex');
+    expect(cursor.peek()?.type).toBe('braceOpen');
+  });
 });

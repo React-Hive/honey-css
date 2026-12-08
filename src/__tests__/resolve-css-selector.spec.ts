@@ -97,4 +97,23 @@ describe('[resolveCssSelector]: resolve nested selectors', () => {
   it('should not split commas inside nested attribute brackets', () => {
     expect(resolveCssSelector('[data-x="[a,b]"]', '.scope')).toBe('.scope [data-x="[a,b]"]');
   });
+
+  it('should not replace "&" inside a quoted attribute value', () => {
+    expect(resolveCssSelector('&[data-x="&"]', '.btn')).toBe('.btn[data-x="&"]');
+    expect(resolveCssSelector(`&[data-x='a&b']`, '.btn')).toBe(`.btn[data-x='a&b']`);
+  });
+
+  it('should nest a selector whose only "&" is quoted as a descendant', () => {
+    expect(resolveCssSelector('[data-x="&"]', '.btn')).toBe('.btn [data-x="&"]');
+  });
+
+  it('should not replace an escaped "&"', () => {
+    expect(resolveCssSelector('.a\\&b', '.btn')).toBe('.btn .a\\&b');
+  });
+
+  it('should ignore quoted "&" when expanding selector lists', () => {
+    expect(resolveCssSelector('&[data-x="&"], [data-y="&"]', '.a, .b')).toBe(
+      '.a[data-x="&"], .a [data-y="&"], .b[data-x="&"], .b [data-y="&"]',
+    );
+  });
 });

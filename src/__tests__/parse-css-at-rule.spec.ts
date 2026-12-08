@@ -413,4 +413,34 @@ describe('[parseCssAtRule]: parse CSS @-rule', () => {
     expect(node.name).toBe('media');
     expect(node.params).toBe('(max-width: 600px)');
   });
+
+  it('should keep a pseudo-class prelude (@page :first)', () => {
+    const node = parseCssAtRule(createCssTokenCursor(tokenizeCss(`@page :first { margin: 1in; }`)));
+
+    expect(node).toStrictEqual({
+      type: 'atRule',
+      name: 'page',
+      params: ':first',
+      body: [{ type: 'declaration', prop: 'margin', value: '1in' }],
+    });
+  });
+
+  it('should end the name at a colon written without whitespace (@page:first)', () => {
+    const node = parseCssAtRule(createCssTokenCursor(tokenizeCss(`@page:first{margin:1in}`)));
+
+    expect(node).toStrictEqual({
+      type: 'atRule',
+      name: 'page',
+      params: ':first',
+      body: [{ type: 'declaration', prop: 'margin', value: '1in' }],
+    });
+  });
+
+  it('should consume the closing brace of a block at-rule', () => {
+    const cursor = createCssTokenCursor(tokenizeCss(`@media (x) { color: red; } .a {}`));
+
+    parseCssAtRule(cursor);
+
+    expect(cursor.peek()).toStrictEqual({ type: 'text', value: '.a' });
+  });
 });

@@ -23,7 +23,8 @@ import type { HoneyTokenCursor } from './create-css-token-cursor';
  * - `params` - parenthesized groups used in pseudo functions or nth-expressions:
  *   `(2n+1)`, `(:disabled)`
  *
- * - `string` - quoted string values (typically inside attribute selectors)
+ * - `string` - quoted string values (typically inside attribute selectors), wrapped back in
+ *   the quote they were written with
  *
  * Behavior:
  *
@@ -74,7 +75,7 @@ export const readCssSelector = (cursor: HoneyTokenCursor): string => {
         break;
 
       case 'string':
-        parts.push(`${separator(token)}"${token.value}"`);
+        parts.push(`${separator(token)}${token.quote}${token.value}${token.quote}`);
         break;
 
       default:

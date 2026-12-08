@@ -11,7 +11,9 @@ import type {
  *
  * Behavior:
  * - Trims the declaration value.
- * - Returns an empty string if the value is empty after trimming.
+ * - Returns an empty string if the value is empty after trimming - except for a custom
+ *   property, for which an empty value is valid CSS (`--x: ;` sets `--x` to nothing, which
+ *   differs from leaving it unset) and is emitted as `--x:;`.
  * - Emits output in compact form: `prop:value;`
  *
  * Example:
@@ -24,7 +26,7 @@ import type {
  */
 const stringifyDeclaration = (node: HoneyCssAstDeclarationNode): string => {
   const value = node.value.trim();
-  if (!value) {
+  if (!value && !node.prop.startsWith('--')) {
     return '';
   }
 
@@ -125,7 +127,7 @@ const stringifyNode = (node: HoneyCssAstNode): string => {
  * Output characteristics:
  * - Fully compact (no extra whitespace)
  * - Preserves structural nesting
- * - Removes empty declarations
+ * - Removes empty declarations, except custom properties (`--x:;` is valid CSS)
  * - Removes empty rules
  * - Removes empty block at-rules
  * - Preserves directive at-rules (`body === null`)

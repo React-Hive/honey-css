@@ -21,6 +21,11 @@ export interface HoneyCssTokenSeparation {
 }
 
 /**
+ * A quote character that can delimit a CSS string.
+ */
+export type HoneyCssStringQuote = '"' | "'";
+
+/**
  * A single lexical token produced by the Honey CSS tokenizer.
  *
  * This discriminated union represents the minimal syntax units
@@ -38,7 +43,8 @@ export interface HoneyCssTokenSeparation {
  * Value tokens (contain `value`):
  * - `text`   → Plain text fragments (selectors, property names, raw values)
  * - `params` → Parenthesized groups including parentheses (e.g. `(min-width: 768px)`)
- * - `string` → Quoted string contents without surrounding quotes
+ * - `string` → Quoted string contents without surrounding quotes, plus the `quote` that
+ *              delimited them, so readers can rebuild the literal exactly as written
  *
  * This discriminated union ensures:
  * - Tokens that require a value always have one
@@ -60,7 +66,22 @@ export type HoneyCssToken = HoneyCssTokenSeparation &
     | { type: 'at' }
     | { type: 'text'; value: string }
     | { type: 'params'; value: string }
-    | { type: 'string'; value: string }
+    | {
+        type: 'string';
+        /**
+         * The string's contents without the delimiting quotes, escape sequences kept raw
+         * (`a\"b` stays `a\"b`).
+         */
+        value: string;
+        /**
+         * The quote character that delimited the string in the source.
+         *
+         * Readers wrap {@link value} back in this exact character. Swapping it is not
+         * cosmetic: `'say "hi"'` re-quoted with `"` becomes `"say "hi""`, which ends the
+         * string early and corrupts the declaration.
+         */
+        quote: HoneyCssStringQuote;
+      }
   );
 
 /**

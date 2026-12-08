@@ -52,7 +52,10 @@ If you're building your own styling layer, compiler, or design-system engine, ho
   - Complex selectors (`.btn:hover`, `:is(...)`, attribute selectors)
   - At-rules (`@media`, `@layer`, `@keyframes`, `@import`, etc.)
   - Parameter groups (`url(...)`, `var(...)`, nested functions)
-  - Quoted strings (`content: "hello"`)
+  - Quoted strings in either quote style (`content: "hello"`, `content: 'say "hi"'`), kept as
+    written — a parenthesis inside a quoted `url("a(b.png")` does not unbalance the group
+  - Escaped characters in selectors (`.md\:flex`, `.\@lg\:flex`)
+  - Colons in values and preludes (`@page :first`, `--x: a:b`)
   - Slashes in values (`grid-column: 1 / span 4`, `font: 12px/1.5 serif`)
   - Block comments (`/* ... */`)
 - ✅ Keeps the whitespace that carries meaning — multi-part at-rule preludes
@@ -252,8 +255,9 @@ The `createCssTokenCursor(tokens)` returns an object with:
 - `isEof()` - Returns true when the token stream is finished
 - `expect(type)` - Assert the next token type (throws if mismatch)
 - `mark()/reset(mark)` - Create checkpoints for speculative parsing
-- `readUntil([...])` - Read combined `text`/`string`/`params` until a stop token, restoring a
-  single space in front of every token marked with `hasLeadingWhitespace`
+- `readUntil([...])` - Read combined `text`/`string`/`params`/`colon` until a stop token,
+  restoring a single space in front of every token marked with `hasLeadingWhitespace`; a string
+  is wrapped back in the `quote` it was written with
 - `skipUntil([...])` - Skip tokens until a stop token is found
 
 **Example: Reading a Declaration Manually**
@@ -374,7 +378,8 @@ It:
 - Expects the cursor to be positioned at the `:` token
 - Reads the value until `;` or `}`
 - Supports missing trailing semicolons
-- Preserves strings and nested params like `var(...)` or `url(...)`
+- Preserves strings (in their original quote style), colons, and nested params like `var(...)` or
+  `url(...)`
 
 **Example**
 
@@ -419,7 +424,8 @@ The `resolveCssSelector` helper performs this safely and predictably.
 It:
 
 - Performs full Cartesian expansion of comma-separated selector lists
-- Replaces explicit parent references (`&`)
+- Replaces explicit parent references (`&`) — but not an `&` inside a quoted string
+  (`[data-x="&"]`) or escaped with a backslash
 - Creates descendant relationships when `&` is not present
 - Preserves complex selectors, including:
   - Pseudo-classes (`:hover`)
@@ -501,8 +507,11 @@ What It Does:
   - `@supports`
   - `@container`
   - `@layer`
+  - `@starting-style`
+- Matches at-rule names case-insensitively (`@MEDIA` is `@media`)
 - Preserves non-selector at-rules such as `@font-face` and `@keyframes` without applying parent selectors
 - Removes empty rules
+- Drops declarations that have no selector to belong to — unless a `scope` is given (see below)
 
 **Example**
 
@@ -626,6 +635,31 @@ Becomes:
 @media (max-width: 600px){.btn{display:none;}.btn:hover{opacity:0.5;}}
 ```
 
+**Scoping the root (`scope` option)**
+
+CSS-in-JS input is usually the *body* of a rule whose selector the engine generates. Pass that
+selector as `scope`: root declarations are wrapped in it, and root rules are resolved against it.
+
+```ts
+const ast = parseCss(`
+  color: red;
+
+  &:hover {
+    color: blue;
+  }
+
+  @media (max-width: 600px) {
+    display: none;
+  }
+`);
+
+stringifyCss(flattenCssRules(ast, { scope: ".c1" }));
+// .c1{color:red;}.c1:hover{color:blue;}@media (max-width: 600px){.c1{display:none;}}
+```
+
+Without a `scope`, declarations at the root (and directly inside a root `@media`, `@supports`, …)
+have no selector to belong to and are dropped.
+
 ### 🧾 stringifyCss
 
 After transforming or generating a CSS AST, you can convert it back into a compact CSS string using `stringifyCss`.
@@ -635,7 +669,8 @@ This is the final stage of the honey-css pipeline.
 What It Does:
 
 - Converts the AST back into valid compact CSS
-- Removes empty declarations (`value.trim() === ""`)
+- Removes empty declarations (`value.trim() === ""`), except custom properties — `--x: ;` is
+  valid CSS and is emitted as `--x:;`
 - Removes empty rules (rule body becomes empty after stringification)
 - Removes empty block at-rules (at-rules with `body: []` that stringify to nothing)
 - Preserves directive at-rules (`body: null`) and prints them with `;`

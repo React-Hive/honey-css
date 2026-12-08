@@ -76,7 +76,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'content' },
       { type: 'colon' },
-      { type: 'string', value: 'hello world' },
+      { type: 'string', value: 'hello world', quote: '"' },
       { type: 'semicolon' },
     ]);
   });
@@ -87,18 +87,18 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'font-family' },
       { type: 'colon' },
-      { type: 'string', value: 'Inter' },
+      { type: 'string', value: 'Inter', quote: "'" },
       { type: 'semicolon' },
     ]);
   });
 
   it('should preserve escaped characters inside strings', () => {
-    const tokens = tokenizeCss(`content: "a\\\"b";`);
+    const tokens = tokenizeCss(`content: "a\\"b";`);
 
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'content' },
       { type: 'colon' },
-      { type: 'string', value: 'a\\"b' },
+      { type: 'string', value: 'a\\"b', quote: '"' },
       { type: 'semicolon' },
     ]);
   });
@@ -146,7 +146,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
 
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'a[ href =' },
-      { type: 'string', value: 'x', hasLeadingWhitespace: true },
+      { type: 'string', value: 'x', quote: '"', hasLeadingWhitespace: true },
       { type: 'text', value: ']', hasLeadingWhitespace: true },
 
       { type: 'braceOpen' },
@@ -167,15 +167,15 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
 
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'a[rel~=' },
-      { type: 'string', value: 'tag' },
+      { type: 'string', value: 'tag', quote: '"' },
       { type: 'text', value: '][lang|=' },
-      { type: 'string', value: 'en' },
+      { type: 'string', value: 'en', quote: '"' },
       { type: 'text', value: '][data-x^=' },
-      { type: 'string', value: 'a' },
+      { type: 'string', value: 'a', quote: '"' },
       { type: 'text', value: '][data-y$=' },
-      { type: 'string', value: 'b' },
+      { type: 'string', value: 'b', quote: '"' },
       { type: 'text', value: '][data-z*=' },
-      { type: 'string', value: 'c' },
+      { type: 'string', value: 'c', quote: '"' },
       { type: 'text', value: ']' },
       { type: 'braceOpen' },
 
@@ -193,7 +193,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
 
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'a[href=' },
-      { type: 'string', value: 'x' },
+      { type: 'string', value: 'x', quote: '"' },
       { type: 'text', value: ']' },
       { type: 'colon' },
       { type: 'text', value: 'focus' },
@@ -381,7 +381,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
 
       { type: 'text', value: 'content' },
       { type: 'colon' },
-      { type: 'string', value: 'x' },
+      { type: 'string', value: 'x', quote: '"' },
       { type: 'semicolon' },
 
       { type: 'braceClose' },
@@ -542,7 +542,7 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
     expect(tokens).toStrictEqual([
       { type: 'text', value: 'content' },
       { type: 'colon' },
-      { type: 'string', value: 'oops;' },
+      { type: 'string', value: 'oops;', quote: '"' },
     ]);
   });
 
@@ -678,6 +678,94 @@ describe('[tokenizeCss]: tokenize CSS input', () => {
       { type: 'text', value: '1px' },
       { type: 'text', value: '2px', hasLeadingWhitespace: true },
       { type: 'semicolon' },
+    ]);
+  });
+
+  it('should record which quote delimited each string', () => {
+    expect(tokenizeCss(`content: 'say "hi"';`)).toStrictEqual([
+      { type: 'text', value: 'content' },
+      { type: 'colon' },
+      { type: 'string', value: 'say "hi"', quote: "'" },
+      { type: 'semicolon' },
+    ]);
+  });
+
+  it('should not count a parenthesis inside a quoted string toward the params balance', () => {
+    expect(tokenizeCss(`a{b:url("a(b.png");}.c{d:e;}`)).toStrictEqual([
+      { type: 'text', value: 'a' },
+      { type: 'braceOpen' },
+      { type: 'text', value: 'b' },
+      { type: 'colon' },
+      { type: 'text', value: 'url' },
+      { type: 'params', value: '("a(b.png")' },
+      { type: 'semicolon' },
+      { type: 'braceClose' },
+      { type: 'text', value: '.c' },
+      { type: 'braceOpen' },
+      { type: 'text', value: 'd' },
+      { type: 'colon' },
+      { type: 'text', value: 'e' },
+      { type: 'semicolon' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should not close a params group at a ")" inside a quoted string', () => {
+    expect(tokenizeCss(`:not([title=")"]){}`)).toStrictEqual([
+      { type: 'colon' },
+      { type: 'text', value: 'not' },
+      { type: 'params', value: '([title=")"])' },
+      { type: 'braceOpen' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should not count an escaped parenthesis toward the params balance', () => {
+    expect(tokenizeCss(`:not(.a\\)){}`)).toStrictEqual([
+      { type: 'colon' },
+      { type: 'text', value: 'not' },
+      { type: 'params', value: '(.a\\))' },
+      { type: 'braceOpen' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should keep escaped boundary characters inside the surrounding text', () => {
+    expect(tokenizeCss(`.\\@lg\\:flex{}`)).toStrictEqual([
+      { type: 'text', value: '.\\@lg\\:flex' },
+      { type: 'braceOpen' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should end an unterminated string at the first unescaped newline', () => {
+    expect(tokenizeCss(`content: "abc\n}`)).toStrictEqual([
+      { type: 'text', value: 'content' },
+      { type: 'colon' },
+      { type: 'string', value: 'abc', quote: '"' },
+      { type: 'braceClose' },
+    ]);
+  });
+
+  it('should keep a backslash-newline line continuation inside a string', () => {
+    expect(tokenizeCss(`content: "a\\\nb";`)).toStrictEqual([
+      { type: 'text', value: 'content' },
+      { type: 'colon' },
+      { type: 'string', value: 'a\\\nb', quote: '"' },
+      { type: 'semicolon' },
+    ]);
+  });
+
+  it('should end an unterminated string inside params at the first unescaped newline', () => {
+    expect(tokenizeCss(`a{b:url("x\n);}`)).toStrictEqual([
+      { type: 'text', value: 'a' },
+      { type: 'braceOpen' },
+      { type: 'text', value: 'b' },
+      { type: 'colon' },
+      { type: 'text', value: 'url' },
+      { type: 'params', value: '("x\n)' },
+      { type: 'semicolon' },
+      { type: 'braceClose' },
     ]);
   });
 });

@@ -35,8 +35,10 @@ import type { HoneyTokenCursor } from './create-css-token-cursor';
  *
  * - The returned `value` string is reconstructed using the cursor's
  *   {@link HoneyTokenCursor.readUntil} method.
- * - Spaces are inserted only between consecutive `text` tokens.
- * - `params` and `string` tokens are preserved without adding extra spaces.
+ * - A single space is restored only where the source separated two tokens with whitespace;
+ *   `params` and `string` tokens written adjacent stay glued (`var(--x)`).
+ * - Strings keep the quote they were written with, and a `:` inside the value is kept
+ *   (`--x: a:b`, `filter: progid:DX…`).
  * - The closing `}` token (if encountered) is NOT consumed.
  *
  * @param cursor - Token cursor positioned at the declaration delimiter (`:`).

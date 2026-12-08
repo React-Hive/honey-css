@@ -415,4 +415,21 @@ describe('[stringifyCss]: round-trip hand-written CSS through parseCss', () => {
     expect(roundTrip(':is(.a) .b { color: red; }')).toBe(':is(.a) .b{color:red;}');
     expect(roundTrip('.a :hover { color: red; }')).toBe('.a :hover{color:red;}');
   });
+
+  it('should keep a custom property with an empty value', () => {
+    expect(roundTrip(':root { --empty: ; }')).toBe(':root{--empty:;}');
+  });
+
+  it('should still drop a regular property with an empty value', () => {
+    expect(roundTrip('.a { color: ; padding: 0; }')).toBe('.a{padding:0;}');
+  });
+
+  it('should keep the quote style of strings', () => {
+    expect(roundTrip(`.a::after { content: 'say "hi"'; }`)).toBe(`.a::after{content:'say "hi"';}`);
+  });
+
+  it('should keep the colons of an at-rule prelude and a declaration value', () => {
+    expect(roundTrip('@page :first { margin: 1in; }')).toBe('@page :first{margin:1in;}');
+    expect(roundTrip(':root { --x: a:b; }')).toBe(':root{--x:a:b;}');
+  });
 });

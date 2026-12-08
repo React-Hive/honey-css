@@ -88,8 +88,12 @@ export interface HoneyTokenCursor {
    *
    * Supported token types:
    * - `text`   → appended as-is
-   * - `string` → wrapped in quotes
+   * - `string` → wrapped back in the quote that delimited it in the source
    * - `params` → appended verbatim including parentheses
+   * - `colon`  → appended as `:` (`@page :first`, `--x: a:b`, `progid:DX…`)
+   *
+   * Any other token that is not a stop type (`{`, `@`, …) is consumed without being
+   * appended.
    *
    * A single space is restored in front of a token the tokenizer marked with
    * `hasLeadingWhitespace`, and only there. Tokens the source wrote adjacent stay glued.
@@ -179,10 +183,13 @@ export const createCssTokenCursor = (tokens: HoneyCssToken[]): HoneyTokenCursor 
         result += `${separator(token)}${token.value}`;
         //
       } else if (token.type === 'string') {
-        result += `${separator(token)}"${token.value}"`;
+        result += `${separator(token)}${token.quote}${token.value}${token.quote}`;
         //
       } else if (token.type === 'params') {
         result += `${separator(token)}${token.value}`;
+        //
+      } else if (token.type === 'colon') {
+        result += `${separator(token)}:`;
       }
 
       next();

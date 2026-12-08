@@ -67,6 +67,12 @@ parsing via the `stopAtBraceClose` option.
 
 - **The tokenizer never throws.** Unterminated strings and comments degrade gracefully, and the main
   loop has a fallback index increment to guarantee forward progress. Preserve both properties.
+  An unterminated string ends at the first unescaped newline (where a browser ends it), not at the
+  next quote, so one stray quote cannot swallow the following rules.
+- **Strings and escapes are opaque to structure.** A `string` token records its `quote` and readers
+  wrap the value back in that exact character — re-quoting `'say "hi"'` with `"` corrupts it. A
+  `(`/`)` inside a quoted string or after a backslash never counts toward a `params` group's
+  balance, and a backslash makes the next character plain text (`.md\:flex`, `.\@lg\:flex`).
 - **`cursor.expect()` is the only throwing path** (via `assert` from `@react-hive/honey-utils`).
   Error messages are prefixed `[@react-hive/honey-css]:`.
 - **`parseCssNodes` recovers rather than throws.** Unknown tokens are skipped; stray semicolons are
@@ -76,17 +82,23 @@ parsing via the `stopAtBraceClose` option.
   - `[]` → explicitly empty block (`@media (…) {}`)
   - `params: undefined` → no params at all
 - **`stringifyCss` prunes but never rewrites.** Empty declarations, empty rules, and empty *block*
-  at-rules are dropped; directive at-rules always survive. Output is compact (no whitespace) and
+  at-rules are dropped; directive at-rules always survive. An empty *custom property* (`--x: ;`) is
+  valid CSS and is kept as `--x:;`. Output is compact (no whitespace) and
   deterministic.
 - **`flattenCssRules` only descends into selector-context at-rules** — `@media`, `@supports`,
-  `@container`, `@layer` (`SELECTOR_CONTEXT_AT_RULES`). Anything else, notably `@keyframes`, is
-  passed through untouched, because flattening percentage "selectors" would corrupt them. Add a name
-  to that map only if its body genuinely lives in the parent's selector scope.
+  `@container`, `@layer`, `@starting-style` (`SELECTOR_CONTEXT_AT_RULES`, matched
+  case-insensitively). Anything else, notably `@keyframes`, is passed through untouched, because
+  flattening percentage "selectors" would corrupt them. Add a name to that set only if its body
+  genuinely lives in the parent's selector scope.
+- **Declarations without a selector are dropped by `flattenCssRules`** — at the root and directly
+  inside a root selector-context at-rule — unless the `scope` option supplies the root selector.
+  A spec pins the drop; CSS-in-JS callers pass `scope`.
 - **`readUntil` spacing rule:** a space is inserted only in front of a token carrying
   `hasLeadingWhitespace` — set by the tokenizer where whitespace (or a comment) separated two
   *value* tokens, and nowhere else. So `var` + `(--x)` rebuilds as `var(--x)` while
   `(a)` + `and` + `(b)` rebuilds as `(a) and (b)`; `readCssSelector` follows the same rule, where
-  the space is the descendant combinator. Spacing unconditionally corrupts declaration values;
+  the space is the descendant combinator. `readUntil` appends `text`, `params`, `string` and
+  `colon` tokens (`@page :first`, `--x: a:b`); any other non-stop token is consumed silently. Spacing unconditionally corrupts declaration values;
   dropping it fuses `and(` / `to(` into one CSS function token and the browser drops the at-rule.
 - **`readCssKeyOrSelector` backtracks.** It speculatively runs `readCssSelector`, accepts the result
   only if a `{` follows, and otherwise `reset`s the cursor and re-reads as a declaration key. Use

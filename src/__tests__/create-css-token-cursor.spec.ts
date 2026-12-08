@@ -59,7 +59,7 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
     const cursor = createCssTokenCursor([
       { type: 'text', value: 'content' },
       { type: 'colon' },
-      { type: 'string', value: 'hello world' },
+      { type: 'string', value: 'hello world', quote: '"' },
       { type: 'semicolon' },
     ]);
 
@@ -279,7 +279,7 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
   it('should not insert extra spaces between string and adjacent text tokens', () => {
     const cursor = createCssTokenCursor([
       { type: 'text', value: 'a[href=' },
-      { type: 'string', value: 'x' },
+      { type: 'string', value: 'x', quote: '"' },
       { type: 'text', value: ']' },
       { type: 'semicolon' },
     ]);
@@ -295,7 +295,7 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
       { type: 'params', value: '(min-width: 400px)' },
       { type: 'text', value: 'and', hasLeadingWhitespace: true },
       { type: 'params', value: '(max-width: 800px)', hasLeadingWhitespace: true },
-      { type: 'string', value: 'x', hasLeadingWhitespace: true },
+      { type: 'string', value: 'x', quote: '"', hasLeadingWhitespace: true },
       { type: 'braceOpen' },
     ]);
 
@@ -313,5 +313,29 @@ describe('[createCssTokenCursor]: token cursor utilities', () => {
     const result = cursor.readUntil(['semicolon']);
 
     expect(result).toBe('red');
+  });
+
+  it('should wrap a string back in the quote it was written with', () => {
+    const cursor = createCssTokenCursor([
+      { type: 'string', value: 'say "hi"', quote: "'" },
+      { type: 'semicolon' },
+    ]);
+
+    expect(cursor.readUntil(['semicolon'])).toBe(`'say "hi"'`);
+  });
+
+  it('should keep colon tokens that are not stop types', () => {
+    const cursor = createCssTokenCursor([
+      { type: 'text', value: 'progid' },
+      { type: 'colon' },
+      { type: 'text', value: 'DX' },
+      { type: 'text', value: 'a', hasLeadingWhitespace: true },
+      { type: 'colon', hasLeadingWhitespace: true },
+      { type: 'text', value: 'b' },
+      { type: 'semicolon' },
+    ]);
+
+    expect(cursor.readUntil(['semicolon'])).toBe('progid:DX a :b');
+    expect(cursor.peek()?.type).toBe('semicolon');
   });
 });

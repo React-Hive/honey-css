@@ -269,4 +269,59 @@ describe('[parseCss]: parse full CSS input into AST', () => {
       ],
     });
   });
+
+  it('should not let a parenthesis inside a quoted url swallow the following rules', () => {
+    const ast = parseCss(`.a { background: url("a(b.png"); } .b { color: red; }`);
+
+    expect(ast).toStrictEqual({
+      type: 'stylesheet',
+      body: [
+        {
+          type: 'rule',
+          selector: '.a',
+          body: [{ type: 'declaration', prop: 'background', value: 'url("a(b.png")' }],
+        },
+        {
+          type: 'rule',
+          selector: '.b',
+          body: [{ type: 'declaration', prop: 'color', value: 'red' }],
+        },
+      ],
+    });
+  });
+
+  it('should parse escaped class names as a single selector', () => {
+    const ast = parseCss(`.\\@lg\\:flex { display: flex; }`);
+
+    expect(ast).toStrictEqual({
+      type: 'stylesheet',
+      body: [
+        {
+          type: 'rule',
+          selector: '.\\@lg\\:flex',
+          body: [{ type: 'declaration', prop: 'display', value: 'flex' }],
+        },
+      ],
+    });
+  });
+
+  it('should recover the following rules after a string left open at the end of a line', () => {
+    const ast = parseCss(`.a::after { content: "abc\n} .b { color: red; }`);
+
+    expect(ast).toStrictEqual({
+      type: 'stylesheet',
+      body: [
+        {
+          type: 'rule',
+          selector: '.a::after',
+          body: [{ type: 'declaration', prop: 'content', value: '"abc"' }],
+        },
+        {
+          type: 'rule',
+          selector: '.b',
+          body: [{ type: 'declaration', prop: 'color', value: 'red' }],
+        },
+      ],
+    });
+  });
 });
