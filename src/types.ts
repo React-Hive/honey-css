@@ -289,7 +289,9 @@ type HoneyCssRelativeDimensionUnit = 'em' | 'rem' | '%' | 'vh' | 'vw' | 'vmin' |
 export type HoneyCssDimensionUnit = HoneyCssAbsoluteDimensionUnit | HoneyCssRelativeDimensionUnit;
 
 /**
- * Represents CSS properties related to spacing and positioning.
+ * Represents CSS properties related to spacing and positioning - margins, paddings and insets by
+ * their physical sides and their logical ones (block and inline), the gaps, and the scroll margins
+ * and paddings, whose unitless values are read as steps of the theme's spacing.
  */
 export type HoneyCssSpacingProperty = keyof Pick<
   CSS.Properties,
@@ -298,6 +300,12 @@ export type HoneyCssSpacingProperty = keyof Pick<
   | 'marginRight'
   | 'marginBottom'
   | 'marginLeft'
+  | 'marginBlock'
+  | 'marginBlockStart'
+  | 'marginBlockEnd'
+  | 'marginInline'
+  | 'marginInlineStart'
+  | 'marginInlineEnd'
   | 'padding'
   | 'paddingTop'
   | 'paddingRight'
@@ -306,14 +314,45 @@ export type HoneyCssSpacingProperty = keyof Pick<
   | 'paddingBlock'
   | 'paddingBlockStart'
   | 'paddingBlockEnd'
+  | 'paddingInline'
+  | 'paddingInlineStart'
+  | 'paddingInlineEnd'
   | 'top'
   | 'right'
   | 'bottom'
   | 'left'
   | 'inset'
+  | 'insetBlock'
+  | 'insetBlockStart'
+  | 'insetBlockEnd'
+  | 'insetInline'
+  | 'insetInlineStart'
+  | 'insetInlineEnd'
   | 'gap'
   | 'rowGap'
   | 'columnGap'
+  | 'scrollMargin'
+  | 'scrollMarginTop'
+  | 'scrollMarginRight'
+  | 'scrollMarginBottom'
+  | 'scrollMarginLeft'
+  | 'scrollMarginBlock'
+  | 'scrollMarginBlockStart'
+  | 'scrollMarginBlockEnd'
+  | 'scrollMarginInline'
+  | 'scrollMarginInlineStart'
+  | 'scrollMarginInlineEnd'
+  | 'scrollPadding'
+  | 'scrollPaddingTop'
+  | 'scrollPaddingRight'
+  | 'scrollPaddingBottom'
+  | 'scrollPaddingLeft'
+  | 'scrollPaddingBlock'
+  | 'scrollPaddingBlockStart'
+  | 'scrollPaddingBlockEnd'
+  | 'scrollPaddingInline'
+  | 'scrollPaddingInlineStart'
+  | 'scrollPaddingInlineEnd'
 >;
 
 /**
