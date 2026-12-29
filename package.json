@@ -26,10 +26,12 @@
   "license": "MIT",
   "scripts": {
     "clean": "rm -rf dist coverage",
-    "build": "webpack --config webpack.config.mjs",
+    "build": "vite build && vite build --mode development && tsc --project tsconfig.build.json && cp README.md LICENSE dist",
     "test": "vitest",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "prepublishOnly": "CI=1 pnpm clean && pnpm test && pnpm build"
   },
   "type": "module",
@@ -56,16 +58,11 @@
     "csstype": "3.2.4"
   },
   "devDependencies": {
-    "@eslint/js": "10.0.1",
     "@types/node": "24.19.4",
-    "copy-webpack-plugin": "14.0.0",
-    "eslint": "10.16.0",
-    "prettier": "3.10.2",
-    "ts-loader": "9.6.2",
-    "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
-    "vitest": "5.1.2",
-    "webpack": "5.113.0",
-    "webpack-cli": "7.3.1"
+    "oxfmt": "0.85.0",
+    "oxlint": "1.100.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }

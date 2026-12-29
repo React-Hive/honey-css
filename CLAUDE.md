@@ -16,15 +16,18 @@ adding a feature, ask whether it belongs in the parser or in a downstream transf
 
 ```bash
 pnpm test              # vitest, single run (watch is disabled in vitest.config.ts)
-pnpm build             # webpack -> dist/ (ESM + CJS + dev CJS + .d.ts)
+pnpm build             # vite + tsc -> dist/ (ESM + CJS + dev CJS + .d.ts)
+pnpm typecheck         # tsc --noEmit, specs included
+pnpm lint              # oxlint
+pnpm format            # oxfmt, writes; `pnpm format:check` only reports
 pnpm clean             # rm -rf dist coverage
 ```
 
 Run a single file or test: `pnpm test src/__tests__/tokenize-css.spec.ts` / `pnpm test -t "name"`.
 
-There is an `eslint.config.mjs` (typescript-eslint `strict`) but **no lint script** — invoke ESLint
-directly if needed. Prettier config: no semicolon-free style; `printWidth: 100`, single quotes,
-`arrowParens: avoid`.
+`.oxlintrc.json` names every rule and turns the categories off, so an upgrade of Oxlint brings none
+of its own. Oxfmt config: semicolons, `printWidth: 100`, single quotes, `arrowParens: avoid`;
+Markdown is laid out by hand and ignored. CI runs the lint, not the format check.
 
 Requires Node >= 24, pnpm.
 
@@ -144,11 +147,12 @@ These are features, not bugs — don't "fix" them:
 
 ## Build & release
 
-- `webpack.config.mjs` emits three bundles from `src/index.ts`: `dist/index.mjs` (ESM),
-  `dist/index.cjs` (CJS), `dist/index.dev.cjs` (development CJS), plus source maps. `README.md` and
-  `LICENSE` are copied into `dist/`.
-- Type declarations come from `tsconfig.build.json`, which extends `tsconfig.json` and excludes
-  `__tests__`.
+- `vite.config.ts` emits three bundles from `src/index.ts` in two runs, in this order: `vite build`
+  empties `dist/` and writes `index.mjs` (ESM) and `index.cjs` (CJS), then
+  `vite build --mode development` adds `index.dev.cjs`; all with source maps. `@react-hive/honey-utils`
+  is bundled. `pnpm build` then copies `README.md` and `LICENSE` into `dist/`.
+- Vite checks no types: the build's `tsc --project tsconfig.build.json` step does, and it writes the
+  declarations alone, without `__tests__`. TypeScript is 7, the native compiler.
 - `prepublishOnly` runs `clean && test && build` — a failing test blocks publish.
 - **Publishing is triggered by pushing to the `release` branch** (`.github/workflows/publish.yml`),
   not by tags. `main` is the development branch.
